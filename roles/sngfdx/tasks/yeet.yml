@@ -1,0 +1,49 @@
+# SPDX-FileCopyrightText: 2026 Sangoma US Inc.
+# SPDX-License-Identifier: GPL-2.0-only
+---
+# file: sngfdx/tasks/yeet.yml
+
+# First stanza is copied from extract.yml
+- name: Get temp selections file in place.
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "{{ dtmp.path }}"
+  loop:
+    - "selections.sngfdx{{ str_deb_version }}"
+
+# Second stanza is mostly copied from extract.yml
+- name: Get list of desired packages to yeet in from upstream Debian updates.
+  ansible.builtin.shell:
+    cmd: grep -v -e deinstall$ {{ dtmp.path }}/selections.sngfdx{{ str_deb_version }} | cut -f1 | grep -v -e ^asterisk -e ^freepbx -e ^wanpipe -e ^dahdi
+  register: yeet_packages
+
+- name: Set up factory apt repo prep area apt sources.
+  ansible.builtin.template:
+    src: factory-apt-sources-list.j2
+    dest: "{{ dir_deb_files }}/factory-apt/etc/apt/sources.list"
+
+- name: Set up factory apt repo prep area dpkg status.
+  ansible.builtin.file:
+    path: "{{ dir_deb_files }}/factory-apt/var/lib/dpkg/status"
+    state: touch
+
+- name: Update the status file.
+  ansible.builtin.command:
+    argv:
+      - apt-get
+      - -o
+      - Dir={{ dir_deb_files }}/factory-apt
+      - -o
+      - Dir::State::status={{ dir_deb_files }}/factory-apt/var/lib/dpkg/status
+      - update
+
+- name: Assemble URL list of packages to download.
+  ansible.builtin.shell:
+    cmd: apt-get -o Dir={{ dir_deb_files }}/factory-apt -o Dir::State::status={{ dir_deb_files }}/factory-apt/var/lib/dpkg/status download --print-uris "{{ item }}" | cut -f2 -d "'" >> {{ dtmp.path }}/upstream.updates
+  loop: "{{ yeet_packages.stdout | split('\n') }}"
+
+- name: Download updated Debian packages.
+  ansible.builtin.get_url:
+    url: "{{ item }}"
+    dest: "{{ dir_deb_files }}/{{ item | split('/') | last | urldecode }}"
+  loop: "{{ lookup('ansible.builtin.file', '{{ dtmp.path }}/upstream.updates').splitlines() }}"

@@ -23,10 +23,12 @@ Optional:
 	-o	[O]lder input ISO with DAHDI hardware friendly kernel.
 	-w	Do[w]nload FreePBX package files into -d directory (otherwise no network is required.)
 	-x	E[x]tract -i input ISO DEBs into -d directory (otherwise existing contents will be used.)
+	-y	[Y]eet updated Debian packages into -d directory (otherwise no network is required.)
 
 Notes:
-	The -w and -x options accept no args themselves,
-	but they require the -d directory option,
+	The -w, -x and -y options accept no args themselves,
+	but -w and -y require the -d directory option,
+	and -x makes use of -d,
 	and any existing packages in the -d directory
 	will be overwritten
 	if same named files are available to download/refresh.
@@ -40,6 +42,7 @@ Examples:
 	$0 -i /path/to/debian-12.13.0-amd64-netinst.iso -p /path/to/mini-debian.iso -b 2601.5 -k 6.1.0-35-amd64 -d /path/to/deb-files-directory -o /path/to/debian-12.11.0-amd64-netinst.iso
 	$0 -i /path/to/debian-12.13.0-amd64-netinst.iso -p /path/to/mini-debian.iso -b 2601.5 -k 6.1.0-35-amd64 -d /path/to/deb-files-directory -o /path/to/debian-12.11.0-amd64-netinst.iso -w
 	$0 -i /path/to/debian-12.13.0-amd64-netinst.iso -p /path/to/mini-debian.iso -b 2601.5 -k 6.1.0-35-amd64 -d /path/to/deb-files-directory -o /path/to/debian-12.11.0-amd64-netinst.iso -w -x
+	$0 -i /path/to/debian-12.15.0-amd64-netinst.iso -p /path/to/mini-debian.iso -b 2612.6 -k 6.1.0-35-amd64 -d /path/to/deb-files-directory -o /path/to/debian-12.11.0-amd64-netinst.iso -w -x -y
 
 You can change more options by setting Ansible variables on a per host or group basis.
 This shell script is a wrapper around ansible-playbook and can run on your localhost.
@@ -48,13 +51,13 @@ Please see README.md for more information.
 	exit 1
 }
 
-while getopts "wxb:d:i:k:p:o:" opt; do
+while getopts "wxyb:d:i:k:p:o:" opt; do
 	case "${opt}" in
 		b)
 			str_script_build=${OPTARG}
 			;;
 		d)
-			dir_deb_files=$(dir -dp ${OPTARG}) ; # add slash suffix
+			raw_dir_deb_files=${OPTARG}
 			;;
 		i)
 			fn_iso_input=${OPTARG}
@@ -73,6 +76,9 @@ while getopts "wxb:d:i:k:p:o:" opt; do
 			;;
 		x)
 			bool_refresh_packages=true
+			;;
+		y)
+			bool_download_debian_packages=true
 			;;
 		*)
 			usage
@@ -99,8 +105,8 @@ if [ -n "${str_locked_kernel}" ]; then
 	extra_vars="${extra_vars} str_locked_kernel=${str_locked_kernel}"
 fi
 
-if [ -n "${dir_deb_files}" ]; then
-	extra_vars="${extra_vars} dir_deb_files=${dir_deb_files}"
+if [ -n "${raw_dir_deb_files}" ]; then
+	extra_vars="${extra_vars} raw_dir_deb_files=${raw_dir_deb_files}"
 fi
 
 if [ -n "${bool_refresh_packages}" ]; then
@@ -109,6 +115,10 @@ fi
 
 if [ -n "${bool_download_freepbx_packages}" ]; then
 	extra_vars="${extra_vars} bool_download_freepbx_packages=${bool_download_freepbx_packages}"
+fi
+
+if [ -n "${bool_download_debian_packages}" ]; then
+	extra_vars="${extra_vars} bool_download_debian_packages=${bool_download_debian_packages}"
 fi
 
 if [ -n "${fn_dahdi_iso_input}" ]; then
@@ -120,4 +130,3 @@ ansible-playbook \
 	--connection=local \
 	--extra-vars "${extra_vars}" \
 	sngfdx-playbook.yml
-
