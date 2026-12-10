@@ -33,8 +33,25 @@
     state: directory
   register: dextractmini
 
-- name: Might need to make new directory for extracting/downloading packages.
+- name: Clean up new directory name for extracting/downloading/yeeting packages.
+  when: raw_dir_deb_files != ""
+  ansible.builtin.set_fact:
+    dir_deb_files: "{{ raw_dir_deb_files.rstrip('/') }}"
+
+- name: Might need to make new directory for extracting/downloading/yeeting packages.
   when: dir_deb_files != ""
   ansible.builtin.file:
     path: "{{ dir_deb_files }}"
     state: directory
+
+- name: Cross version packaging support e.g. building on bookworm for trixie.
+  when: dir_deb_files != ""
+  ansible.builtin.file:
+    path: "{{ dir_deb_files }}/factory-apt/{{ item }}"
+    state: directory
+  loop:
+    - etc/apt/sources.list.d
+    - etc/apt/preferences.d
+    - var/lib/apt/lists/partial
+    - var/cache/apt/archives/partial
+    - var/lib/dpkg
